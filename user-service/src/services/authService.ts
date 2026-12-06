@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import logger from "../config/logger";
 import prisma from "../config/prisma";
 import redis from "../config/redis";
 import { Prisma } from "../generated/prisma/client";
 import { getRevokedAccessTokenKey } from "../middlewares/authMiddleware";
 import type {
+  AuthProviderType,
   AuthTokensResult,
   LoginInput,
   LoginResult,
@@ -14,7 +16,7 @@ import type {
   VerifiedUser,
   VerifyOtpPayload,
 } from "../types/auth";
-import { sendOtpEmail } from "../utils/email";
+import emailService from "./emailService";
 import {
   BadRequestError,
   ConflictError,
@@ -22,6 +24,7 @@ import {
   TooManyRequestsError,
   UnauthorizedError,
 } from "../utils/error";
+import { verifyGoogleIdToken } from "../utils/googleAuth";
 import {
   hashToken,
   signAccessToken,
@@ -142,7 +145,7 @@ const sendOTP = async (input: RegisterInput): Promise<RegisterResult> => {
       OTP_TTL_SECONDS,
     );
 
-    await sendOtpEmail({
+    await emailService.sendOtpEmail({
       to: email,
       otp,
       firstName: pendingUser.firstName,
@@ -222,6 +225,13 @@ const verifyOTP = async ({
       redis.del(getHourlyRateLimitKey(pendingUser.email)),
     ]);
 
+    // Welcome email is non-critical; log failures without failing verified registration
+    void emailService
+      .sendWelcomeEmail({ to: user.email, firstName: user.firstName })
+      .catch((err) => {
+        logger.error("Failed to send welcome email after OTP verification", err);
+      });
+
     return user;
   } catch (error) {
     if (
@@ -249,7 +259,7 @@ const loginUser = async (input: LoginInput): Promise<LoginResult> => {
     },
   });
 
-  if (!user) {
+  if (!user || !user.password) {
     throw new UnauthorizedError("Invalid email or password");
   }
 
@@ -362,6 +372,114 @@ const getUserById = async (userId: string): Promise<VerifiedUser> => {
   return user;
 };
 
+const GOOGLE_PROVIDER: AuthProviderType = "google";
+
+/**
+ * Verifies a Google ID token, resolves or links the user + AuthProvider in PostgreSQL,
+ * and issues an access/refresh token pair.
+ */
+const verifyGoogleIDToken = async (idToken: string): Promise<LoginResult> => {
+  const claims = await verifyGoogleIdToken(idToken);
+
+  try {
+    const { user, isNewUser } = await prisma.$transaction(async (tx) => {
+      // 1. Prefer matching on immutable Google `sub` in case the user's email changed
+      const existingProvider = await tx.authProvider.findUnique({
+        where: {
+          provider_providerId: {
+            provider: GOOGLE_PROVIDER,
+            providerId: claims.providerId,
+          },
+        },
+        include: {
+          user: { select: USER_PUBLIC_SELECT },
+        },
+      });
+
+      if (existingProvider) {
+        if (!existingProvider.user.emailVerified) {
+          const updated = await tx.user.update({
+            where: { id: existingProvider.user.id },
+            data: { emailVerified: true },
+            select: USER_PUBLIC_SELECT,
+          });
+          return { user: updated, isNewUser: false };
+        }
+        return { user: existingProvider.user, isNewUser: false };
+      }
+
+      // 2. Otherwise link Google to an existing account with the same verified email
+      const existingUser = await tx.user.findUnique({
+        where: { email: claims.email },
+        select: USER_PUBLIC_SELECT,
+      });
+
+      if (existingUser) {
+        await tx.authProvider.create({
+          data: {
+            userId: existingUser.id,
+            provider: GOOGLE_PROVIDER,
+            providerId: claims.providerId,
+          },
+        });
+
+        if (!existingUser.emailVerified) {
+          const updated = await tx.user.update({
+            where: { id: existingUser.id },
+            data: { emailVerified: true },
+            select: USER_PUBLIC_SELECT,
+          });
+          return { user: updated, isNewUser: false };
+        }
+
+        return { user: existingUser, isNewUser: false };
+      }
+
+      // 3. First-time Google user: create User (no local password) + AuthProvider atomically
+      const created = await tx.user.create({
+        data: {
+          firstName: claims.firstName,
+          lastName: claims.lastName,
+          email: claims.email,
+          emailVerified: true,
+          authProviders: {
+            create: {
+              provider: GOOGLE_PROVIDER,
+              providerId: claims.providerId,
+            },
+          },
+        },
+        select: USER_PUBLIC_SELECT,
+      });
+
+      return { user: created, isNewUser: true };
+    });
+
+    const tokens = await issueTokenPair(user.id, user.email);
+
+    if (isNewUser) {
+      void emailService
+        .sendWelcomeEmail({ to: user.email, firstName: user.firstName })
+        .catch((err) => {
+          logger.error("Failed to send welcome email after Google signup", err);
+        });
+    }
+
+    return {
+      user,
+      ...tokens,
+    };
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new ConflictError("Account link conflict, please retry");
+    }
+    throw error;
+  }
+};
+
 export default {
   sendOTP,
   verifyOTP,
@@ -370,4 +488,5 @@ export default {
   revokeAccessToken,
   logoutUser,
   getUserById,
+  verifyGoogleIDToken,
 };

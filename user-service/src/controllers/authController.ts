@@ -9,6 +9,7 @@ import {
   ValidationError,
 } from "../utils/error";
 import {
+  googleAuthSchema,
   loginSchema,
   registerSchema,
   verifyOtpSchema,
@@ -22,6 +23,17 @@ const baseCookieOptions: CookieOptions = {
   sameSite: "lax",
   secure: config.NODE_ENV === "production",
 };
+
+function setRefreshCookie(
+  res: Response,
+  refreshToken: string,
+  refreshExpiresIn: number,
+): void {
+  res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+    ...baseCookieOptions,
+    maxAge: refreshExpiresIn * 1000,
+  });
+}
 
 /**
  * Initiates user registration by validating input, sending a verification OTP,
@@ -101,10 +113,7 @@ export const loginUser = async (req: Request, res: Response) => {
   const { user, accessToken, refreshToken, refreshExpiresIn } =
     await authService.loginUser(parsed.data);
 
-  res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-    ...baseCookieOptions,
-    maxAge: refreshExpiresIn * 1000,
-  });
+  setRefreshCookie(res, refreshToken, refreshExpiresIn);
 
   return res.status(200).json({
     success: true,
@@ -129,10 +138,7 @@ export const refreshToken = async (req: Request, res: Response) => {
     refreshExpiresIn,
   } = await authService.refreshAccessToken(token.trim());
 
-  res.cookie(REFRESH_COOKIE_NAME, nextRefreshToken, {
-    ...baseCookieOptions,
-    maxAge: refreshExpiresIn * 1000,
-  });
+  setRefreshCookie(res, nextRefreshToken, refreshExpiresIn);
 
   return res.status(200).json({
     success: true,
@@ -190,5 +196,31 @@ export const getMe = async (req: Request, res: Response) => {
   return res.status(200).json({
     success: true,
     data: { user },
+  });
+};
+
+
+/**
+ * Verifies a Google ID token, links or creates the user account, and issues auth tokens.
+ */
+export const verifyGoogleIDToken = async (req: Request, res: Response) => {
+  const parsed = googleAuthSchema.safeParse(req.body ?? {});
+
+  if (!parsed.success) {
+    throw new ValidationError(
+      "Invalid Google ID token payload",
+      z.flattenError(parsed.error).fieldErrors,
+    );
+  }
+
+  const { user, accessToken, refreshToken, refreshExpiresIn } =
+    await authService.verifyGoogleIDToken(parsed.data.idToken);
+
+  setRefreshCookie(res, refreshToken, refreshExpiresIn);
+
+  return res.status(200).json({
+    success: true,
+    message: "Google authentication successful",
+    data: { accessToken, user },
   });
 };

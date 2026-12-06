@@ -80,4 +80,17 @@ export const config: AppConfig = Object.freeze({
   JWT_ACCESS_EXPIRES_IN: getEnv("JWT_ACCESS_EXPIRES_IN", "15m"),
   JWT_REFRESH_EXPIRES_IN: getEnv("JWT_REFRESH_EXPIRES_IN", "7d"),
   DEFAULT_OTP_LENGTH: parseIntRange("DEFAULT_OTP_LENGTH", "6", 4, 12),
+  GOOGLE_CLIENT_ID:
+    nodeEnv === "production"
+      ? getEnv("GOOGLE_CLIENT_ID")
+      : getEnv("GOOGLE_CLIENT_ID", ""),
+  SENDGRID_API_KEY:
+    nodeEnv === "production"
+      ? getEnv("SENDGRID_API_KEY")
+      : getEnv("SENDGRID_API_KEY", ""),
+  SENDGRID_FROM_EMAIL:
+    nodeEnv === "production"
+      ? getEnv("SENDGRID_FROM_EMAIL")
+      : getEnv("SENDGRID_FROM_EMAIL", "no-reply@irctc.local"),
+  SENDGRID_FROM_NAME: getEnv("SENDGRID_FROM_NAME", "IRCTC"),
 });

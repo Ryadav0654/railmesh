@@ -15,6 +15,19 @@ export interface LoginInput {
   password: string;
 }
 
+export interface GoogleAuthInput {
+  idToken: string;
+}
+
+export interface GoogleTokenClaims {
+  providerId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+}
+
+export type AuthProviderType = "google";
+
 export interface PendingRegistration {
   firstName: string;
   lastName: string;

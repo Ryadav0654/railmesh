@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { config } from "../config";
-import type { LoginInput, RegisterInput, VerifyOtpInput } from "../types/auth";
+import type {
+  GoogleAuthInput,
+  LoginInput,
+  RegisterInput,
+  VerifyOtpInput,
+} from "../types/auth";
 
 export const registerSchema: z.ZodType<RegisterInput> = z
   .object({
@@ -40,4 +45,8 @@ export const verifyOtpSchema: z.ZodType<VerifyOtpInput> = z.object({
 export const loginSchema: z.ZodType<LoginInput> = z.object({
   email: z.email("Invalid email address").trim().toLowerCase(),
   password: z.string("Password is required").min(1, "Password is required"),
+});
+
+export const googleAuthSchema: z.ZodType<GoogleAuthInput> = z.object({
+  idToken: z.string("Google ID token is required").trim().min(1, "Google ID token is required"),
 });
