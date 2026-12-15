@@ -15,7 +15,6 @@ export interface AppConfig {
   readonly JWT_REFRESH_EXPIRES_IN: string;
   readonly DEFAULT_OTP_LENGTH: number;
   readonly GOOGLE_CLIENT_ID: string;
-  readonly SENDGRID_API_KEY: string;
-  readonly SENDGRID_FROM_EMAIL: string;
-  readonly SENDGRID_FROM_NAME: string;
+  readonly KAFKA_BROKERS: readonly string[];
+  readonly KAFKA_CLIENT_ID: string;
 }

@@ -55,6 +55,19 @@ function parseUrl(key: string, fallback?: string): string {
   }
 }
 
+function parseList(key: string, fallback: string): readonly string[] {
+  const items = getEnv(key, fallback)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (items.length === 0) {
+    throw new Error(`Invalid ${key}: expected at least one value`);
+  }
+
+  return Object.freeze(items);
+}
+
 const nodeEnv = parseEnum("NODE_ENV", NODE_ENVS, "development");
 
 /** Validated, immutable service configuration loaded from environment variables. */
@@ -84,13 +97,6 @@ export const config: AppConfig = Object.freeze({
     nodeEnv === "production"
       ? getEnv("GOOGLE_CLIENT_ID")
       : getEnv("GOOGLE_CLIENT_ID", ""),
-  SENDGRID_API_KEY:
-    nodeEnv === "production"
-      ? getEnv("SENDGRID_API_KEY")
-      : getEnv("SENDGRID_API_KEY", ""),
-  SENDGRID_FROM_EMAIL:
-    nodeEnv === "production"
-      ? getEnv("SENDGRID_FROM_EMAIL")
-      : getEnv("SENDGRID_FROM_EMAIL", "no-reply@irctc.local"),
-  SENDGRID_FROM_NAME: getEnv("SENDGRID_FROM_NAME", "IRCTC"),
+  KAFKA_BROKERS: parseList("KAFKA_BROKERS", "localhost:9092"),
+  KAFKA_CLIENT_ID: getEnv("KAFKA_CLIENT_ID", pkg.name),
 });
