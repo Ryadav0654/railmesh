@@ -16,7 +16,7 @@ import type {
   VerifiedUser,
   VerifyOtpPayload,
 } from "../types/auth";
-import emailService from "./emailService";
+import notificationProducer from "../kafka/producer/notificationProducer";
 import {
   BadRequestError,
   ConflictError,
@@ -145,10 +145,11 @@ const sendOTP = async (input: RegisterInput): Promise<RegisterResult> => {
       OTP_TTL_SECONDS,
     );
 
-    await emailService.sendOtpEmail({
+    await notificationProducer.sendOtpEmail({
       to: email,
       otp,
       firstName: pendingUser.firstName,
+      ttlTime: OTP_TTL_SECONDS / 60,
     });
 
     return {
@@ -225,11 +226,14 @@ const verifyOTP = async ({
       redis.del(getHourlyRateLimitKey(pendingUser.email)),
     ]);
 
-    // Welcome email is non-critical; log failures without failing verified registration
-    void emailService
+    // Welcome email is non-critical; log publish failures without failing verified registration
+    void notificationProducer
       .sendWelcomeEmail({ to: user.email, firstName: user.firstName })
       .catch((err) => {
-        logger.error("Failed to send welcome email after OTP verification", err);
+        logger.error(
+          "Failed to publish welcome email event after OTP verification",
+          err,
+        );
       });
 
     return user;
@@ -458,10 +462,13 @@ const verifyGoogleIDToken = async (idToken: string): Promise<LoginResult> => {
     const tokens = await issueTokenPair(user.id, user.email);
 
     if (isNewUser) {
-      void emailService
+      void notificationProducer
         .sendWelcomeEmail({ to: user.email, firstName: user.firstName })
         .catch((err) => {
-          logger.error("Failed to send welcome email after Google signup", err);
+          logger.error(
+            "Failed to publish welcome email event after Google signup",
+            err,
+          );
         });
     }
 

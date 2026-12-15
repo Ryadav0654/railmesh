@@ -17,6 +17,7 @@ export function buildOtpEmail({
   to,
   otp,
   firstName,
+  ttlTime = 5,
 }: SendOtpEmailParams): EmailMessage {
   const safeName = firstName ? escapeHtml(firstName) : "Traveler";
   const safeOtp = escapeHtml(otp);
@@ -25,7 +26,7 @@ export function buildOtpEmail({
   return {
     to,
     subject: "Your RailMesh Verification Code",
-    text: `Hi ${greetingName},\n\nYour verification OTP is: ${otp}\n\nThis code expires in 5 minutes. If you did not request this, please ignore this email.`,
+    text: `Hi ${greetingName},\n\nYour verification OTP is: ${otp}\n\nThis code expires in ${ttlTime} minutes. If you did not request this, please ignore this email.`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1e293b;">
         <h2 style="color: #0f172a;">Verify your email address</h2>
@@ -34,7 +35,7 @@ export function buildOtpEmail({
         <div style="margin: 24px 0; padding: 16px; background: #f1f5f9; border-radius: 8px; text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #0f172a;">
           ${safeOtp}
         </div>
-        <p style="font-size: 14px; color: #475569;">This code expires in 5 minutes. Do not share it with anyone.</p>
+        <p style="font-size: 14px; color: #475569;">This code expires in ${ttlTime} minutes. Do not share it with anyone.</p>
       </div>
     `.trim(),
   };

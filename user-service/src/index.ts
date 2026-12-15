@@ -1,6 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
 import { config } from "./config";
+import { connectKafkaProducer } from "./config/kafka";
 import logger from "./config/logger";
 import { corsMiddleware } from "./middlewares/corsMiddleware";
 import { errorHandler, notFoundMiddleware } from "./middlewares/errorMiddleware";
@@ -28,9 +29,10 @@ app.use("/api/v1/auth", authRouter);
 app.use(notFoundMiddleware);
 app.use(errorHandler);
 
-const startServer = () => {
+const startServer = async () => {
   try {
-    const server = app.listen(config.PORT, () => {
+    await connectKafkaProducer();
+    app.listen(config.PORT, () => {
       logger.info(
         `${config.SERVICE_NAME} is running on http://localhost:${config.PORT}`,
       );
@@ -41,4 +43,4 @@ const startServer = () => {
   }
 };
 
-startServer();
+void startServer();

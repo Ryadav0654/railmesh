@@ -7,20 +7,32 @@ import type {
   SendWelcomeEmailParams,
 } from "../types/email";
 import { buildOtpEmail, buildWelcomeEmail } from "../utils/email";
-import { ServiceUnavailableError } from "../utils/error";
 
 if (config.SENDGRID_API_KEY) {
   sgMail.setApiKey(config.SENDGRID_API_KEY);
+}
+
+interface SendGridErrorLike {
+  code?: number;
+  message?: string;
+  response?: {
+    statusCode?: number;
+    body?: {
+      errors?: Array<{ message?: string; field?: string }>;
+    };
+  };
 }
 
 async function sendEmail(message: EmailMessage): Promise<void> {
   if (!config.SENDGRID_API_KEY) {
     // Allow local dev/test runs without a SendGrid API key configured
     if (config.NODE_ENV !== "production") {
-      logger.info(`[Email Preview] To: <${message.to}> | Subject: ${message.subject}`);
+      logger.info(
+        `[Email Preview] To: <${message.to}> | Subject: ${message.subject}`,
+      );
       return;
     }
-    throw new ServiceUnavailableError("Email service is not configured");
+    throw new Error("SENDGRID_API_KEY is required in production");
   }
 
   try {
@@ -34,15 +46,22 @@ async function sendEmail(message: EmailMessage): Promise<void> {
       text: message.text,
       html: message.html,
     });
+    logger.info(`Email sent via SendGrid to <${message.to}> (${message.subject})`);
   } catch (error) {
-    logger.error("SendGrid email dispatch failed", error);
-    throw new ServiceUnavailableError("Failed to send email via SendGrid");
+    const sgErr = error as SendGridErrorLike;
+    const status = sgErr.response?.statusCode ?? sgErr.code;
+    const reasons = sgErr.response?.body?.errors
+      ?.map((e) => e.message)
+      .filter(Boolean)
+      .join("; ");
+
+    logger.error(
+      `SendGrid rejected email to <${message.to}> (status=${status ?? "unknown"}): ${reasons || sgErr.message || "Unknown error"}`,
+    );
+    throw error;
   }
 }
 
-/**
- * Sends a registration verification OTP email via SendGrid (logs OTP only in non-prod preview mode).
- */
 export async function sendOtpEmail(params: SendOtpEmailParams): Promise<void> {
   if (!config.SENDGRID_API_KEY && config.NODE_ENV !== "production") {
     logger.info(
@@ -54,9 +73,6 @@ export async function sendOtpEmail(params: SendOtpEmailParams): Promise<void> {
   await sendEmail(buildOtpEmail(params));
 }
 
-/**
- * Sends a welcome email via SendGrid after a user completes registration.
- */
 export async function sendWelcomeEmail(
   params: SendWelcomeEmailParams,
 ): Promise<void> {

@@ -101,7 +101,7 @@ export const verifyOTP = async (req: Request, res: Response) => {
  * Authenticates a user, returns an access token, and stores the refresh token in an HttpOnly cookie.
  */
 export const loginUser = async (req: Request, res: Response) => {
-  const parsed = loginSchema.safeParse(req.body ?? {});
+  const parsed = loginSchema.safeParse(req.body);
 
   if (!parsed.success) {
     throw new ValidationError(
